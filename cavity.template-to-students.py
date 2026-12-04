@@ -154,12 +154,12 @@ def output_file_headers():
     # Note: The vector of primitive variables is:
     #               u = [p, u, v]^T
     # Set up output files (history and solution)
-
+    
     global imms, fp1, fp2
 
     fp1 = open("history.dat", "w")
     fp1.write("TITLE = 'Cavity Iterative Residual History'\n")
-    fp1.write("variables='Iteration''Time(s)''Res1''Res2''Res3'\n")
+    fp1.write("variables='Iteration' 'Time(s)' 'Res1' 'Res2' 'Res3'\n")
 
     fp2 = open("cavity.dat", "w")
     fp2.write("TITLE = 'Cavity Field Data'\n")
