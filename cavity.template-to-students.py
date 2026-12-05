@@ -154,12 +154,12 @@ def output_file_headers():
     # Note: The vector of primitive variables is:
     #               u = [p, u, v]^T
     # Set up output files (history and solution)
-    
+
     global imms, fp1, fp2
 
     fp1 = open("history.dat", "w")
     fp1.write("TITLE = 'Cavity Iterative Residual History'\n")
-    fp1.write("variables='Iteration' 'Time(s)' 'Res1' 'Res2' 'Res3'\n")
+    fp1.write("variables='Iteration''Time(s)''Res1''Res2''Res3'\n")
 
     fp2 = open("cavity.dat", "w")
     fp2.write("TITLE = 'Cavity Field Data'\n")
@@ -727,7 +727,7 @@ def Compute_Artificial_Viscosity():
     # also some global variables are unused, but I think those are for the 2nd order FDE option and not required?
 
     # x-direction stencil
-    for i in range(2,imax-2):
+    for i in range(3,imax-3):
             for j in range(1,jmax-1):
                 uvel = u[i,j,1] # u velocity
                 vvel = u[i,j,2] # v velocity
@@ -743,7 +743,7 @@ def Compute_Artificial_Viscosity():
 
     # y-direction stencil
     for i in range(1,imax-1):
-        for j in range(2,jmax-2):
+        for j in range(3,jmax-3):
                 uvel = u[i,j,1] # u velocity
                 vvel = u[i,j,2] # v velocity
                 uvel2 = uvel**2+vvel**2 # magnitude of local velocity squared
@@ -757,14 +757,26 @@ def Compute_Artificial_Viscosity():
                 artviscy[i,j] = mueffy*d4pdy4
 
     # Near-boundary artificial viscosity (used 2nd order linear extrapolation)
+    
     # Left and right walls
     for j in range(1,jmax-1):
-        artviscx[1,j] = 2*artviscx[2,j]-artviscx[3,j]
-        artviscx[imax-2,j] = 2*artviscx[imax-3,j]-artviscx[imax-4,j]
+        # Left wall
+        artviscx[2,j] = 2*artviscx[3,j]-artviscx[4,j]
+        artviscx[1,j] = 3*artviscx[2,j]-2*artviscx[3,j]
+
+        # Right wall
+        artviscx[imax-3,j] = 2*artviscx[imax-4,j]-artviscx[imax-5,j]
+        artviscx[imax-2,j] = 3*artviscx[imax-4,j]-2*artviscx[imax-5,j]
+    
     # Top and bottom walls
     for i in range(1,imax-1):
-        artviscy[i,1] = 2*artviscy[i,2]-artviscy[i,3]
-        artviscy[i,jmax-2] = 2*artviscy[i,jmax-3]-artviscy[i,jmax-4]
+        # Bottom wall
+        artviscy[i,2] = 2*artviscy[i,3]-artviscy[i,4]
+        artviscy[i,1] = 2*artviscy[i,3]-2*artviscy[i,4]
+
+        # Top wall
+        artviscy[i,jmax-3] = 2*artviscy[i,jmax-4]-artviscy[i,jmax-5]
+        artviscy[i,jmax-2] = 3*artviscy[i,jmax-4]-2*artviscy[i,jmax-5]
 
 # ************************************************************************
 
@@ -930,17 +942,22 @@ def pressure_rescaling():
     # y        # Temporary variable for y location
     # deltap   # delta_pressure for rescaling all values
 
-    #global imax, jmax, imms, xmax, xmin, ymax, ymin, pinf
-    #global u
+    global imax, jmax, imms, xmax, xmin, ymax, ymin, pinf
+    global u
 
-    iref = int((imax-1)/2+1)     # Set reference pressure to center of cavity
-    jref = int((jmax-1)/2+1)
+    iref = int((imax-1)//2)     # Set reference pressure to center of cavity
+    jref = int((jmax-1)//2)
     if imms == 1:
         x = (xmax - xmin)*(iref-1)/(imax - 1)
         y = (ymax - ymin)*(jref-1)/(jmax - 1)
         deltap = u[iref, jref, 0] - umms(x, y, 0)  # Constant in MMS
     else:
         deltap = u[iref, jref, 0] - pinf  # Reference pressure
+
+    # Delete later
+    if n % 1000 == 0:
+        print(f"Iteration {n}: deltap = {deltap:.12e}")
+    # Delete later
 
     # j=np.arange(1,jmax,1)
     # i=np.arange(1,imax,1)
@@ -979,6 +996,10 @@ def check_iterative_convergence(n, res, resinit, ninit, rtime, dtmin):
     R1 = 0
     R2 = 0
 
+    # Delete later
+    Rmass = np.zeros((imax,jmax))
+    # Delete later
+
     for i in range(1,imax-1):
             for j in range(1,jmax-1):
                 uvel = u[i,j,1] # u velocity
@@ -1000,10 +1021,78 @@ def check_iterative_convergence(n, res, resinit, ninit, rtime, dtmin):
                 d2udy2 = (u[i,j+1,1]-2*u[i,j,1]+u[i,j-1,1])/(dy**2)       # Second derivative of x velocity w.r.t. y
                 d2vdy2 = (u[i,j+1,2]-2*u[i,j,2]+u[i,j-1,2])/(dy**2)       # Second derivative of y velocity w.r.t. y
                 
+                # Delete later
+                Rmass[i,j] = rho*dudx+rho*dvdy-S-s[i,j,0]
+                if n % 1000 == 0:
+                    if (i,j) in [(imax-2,1), (imax-3,2)]:
+                        print(f"\nIteration {n}, Node ({i},{j})")
+                        print("rho*dudx:", rho*dudx)
+                        print("rho*dvdy:", rho*dvdy)
+                        print("Sx:", artviscx[i,j])
+                        print("Sy:", artviscy[i,j])
+                        print("S:", S)
+                        print("MMS source:", s[i,j,0])
+                        print("Mass residual:", Rmass[i,j])
+                # Delete later
+
                 R0 += (rho*dudx+rho*dvdy-S-s[i,j,0])**2 # mass residual squared
                 R1 += (rho*u[i,j,1]*dudx+rho*u[i,j,2]*dudy+dpdx-rmu*d2udx2-rmu*d2udy2-s[i,j,1])**2 # x-mtm residual squared
                 R2 += (rho*u[i,j,1]*dvdx+rho*u[i,j,2]*dvdy+dpdy-rmu*d2vdx2-rmu*d2vdy2-s[i,j,2])**2 # y-mtm residual squared
-    
+
+    # Delete later
+    if n % 1000 == 0:
+        idx = np.unravel_index(np.argmax(np.abs(Rmass)), Rmass.shape)
+
+        print("Iteration:", n)
+        print("Maximum residual index:", idx)
+        print("Maximum residual:", Rmass[idx])
+        print("Mean residual:", np.mean(Rmass[1:-1,1:-1]))
+        print("Residual standard deviation:", np.std(Rmass[1:-1,1:-1]))
+    if n % 1000 == 0:
+        change_p = np.max(np.abs(u[:,:,0]-uold[:,:,0]))
+        change_u = np.max(np.abs(u[:,:,1]-uold[:,:,1]))
+        change_v = np.max(np.abs(u[:,:,2]-uold[:,:,2]))
+
+        print("Maximum pressure change:", change_p)
+        print("Maximum u velocity change:", change_u)
+        print("Maximum v velocity change:", change_v)
+
+    if n % 1000 == 0:
+        Rinterior = Rmass[1:-1,1:-1]
+
+        Rmean = np.mean(Rinterior)
+
+        Rrms = np.sqrt(np.mean(Rinterior**2))
+
+        Rremoved = np.sqrt(np.mean((Rinterior-Rmean)**2))
+
+        print("Mean mass residual:", Rmean)
+        print("RMS mass residual:", Rrms)
+        print("Mean-removed RMS residual:", Rremoved)
+        print("Mean contribution (%):", 100*Rmean**2/max(Rrms**2,fsmall))
+
+    # After the spatial loops
+    if n % 1000 == 0:
+
+        divfield = rho*(
+            (u[2:,1:-1,1]-u[:-2,1:-1,1])/(2*dx)
+            +
+            (u[1:-1,2:,2]-u[1:-1,:-2,2])/(2*dy)
+        )
+
+        Sfield = (
+            artviscx[1:-1,1:-1]
+            + artviscy[1:-1,1:-1]
+        )
+
+        print("Mean divergence:", np.mean(divfield))
+        print("Mean source:", np.mean(s[1:-1,1:-1,0]))
+        print("Mean AV:", np.mean(Sfield))
+
+        print("Mean divergence-source:",
+            np.mean(divfield-s[1:-1,1:-1,0]))
+    # Delete later
+
     N = (imax-2)*(jmax-2) # num of nodes excluding boundaries
     res0 = np.sqrt(R0/N)
     res1 = np.sqrt(R1/N)
@@ -1037,6 +1126,80 @@ def check_iterative_convergence(n, res, resinit, ninit, rtime, dtmin):
               "Continuity"+" "+"x-Momentum"+" "+"y-Momentum\n")   
 
     return res, resinit, conv
+
+# Delete later
+def debug_mms_residual():
+
+    global u, ummsArray, artviscx, artviscy
+
+    if imms != 1:
+        return
+
+    # Save original numerical solution and artificial viscosity
+    usave = u.copy()
+    Sxsave = artviscx.copy()
+    Sysave = artviscy.copy()
+
+    try:
+        # Replace numerical solution with exact MMS solution
+        u[:,:,:] = ummsArray[:,:,:]
+
+        for test in range(2):
+
+            if test == 0:
+                print("\n--- Exact MMS with exact boundary values ---")
+            else:
+                set_boundary_conditions()
+                print("\n--- Exact MMS with numerical boundary conditions ---")
+
+            Compute_Artificial_Viscosity()
+
+            Rmass = np.zeros((imax,jmax))
+            RnoAV = np.zeros((imax,jmax))
+
+            for i in range(1,imax-1):
+                for j in range(1,jmax-1):
+
+                    dudx = (u[i+1,j,1]-u[i-1,j,1])/(2*dx)
+                    dvdy = (u[i,j+1,2]-u[i,j-1,2])/(2*dy)
+
+                    S = artviscx[i,j]+artviscy[i,j]
+
+                    RnoAV[i,j] = rho*dudx+rho*dvdy-s[i,j,0]
+
+                    Rmass[i,j] = RnoAV[i,j]-S
+
+            Rinterior = Rmass[1:-1,1:-1]
+            RnoAVinterior = RnoAV[1:-1,1:-1]
+
+            idx = np.unravel_index(
+                np.argmax(np.abs(Rmass)), Rmass.shape
+            )
+
+            print("Mean residual without AV:",
+                  np.mean(RnoAVinterior))
+
+            print("RMS residual without AV:",
+                  np.sqrt(np.mean(RnoAVinterior**2)))
+
+            print("Mean residual with AV:",
+                  np.mean(Rinterior))
+
+            print("RMS residual with AV:",
+                  np.sqrt(np.mean(Rinterior**2)))
+
+            print("Standard deviation:",
+                  np.std(Rinterior))
+
+            print("Maximum residual index:", idx)
+            print("Maximum residual:", Rmass[idx])
+
+    finally:
+        # Restore original numerical solution
+        u[:,:,:] = usave[:,:,:]
+        artviscx[:,:] = Sxsave[:,:]
+        artviscy[:,:] = Sysave[:,:]
+# Delete later
 
 # ************************************************************************
 def Discretization_Error_Norms(rL1norm, rL2norm, rLinfnorm):
@@ -1074,11 +1237,11 @@ def Discretization_Error_Norms(rL1norm, rL2norm, rLinfnorm):
                     for i in range(imax):
                         for j in range(jmax):
                             x = xmin+i*dx
-                            y = ymin+j*dx
-                            DE = abs(u[i,j,k]-umms[x,y,k])
+                            y = ymin+j*dy
+                            DE = abs(u[i,j,k]-umms(x,y,k))
 
-                            rL1norm[k,0] += DE
-                            rL2norm[k,0] += DE^2
+                            rL1norm[k,0] += DE/N
+                            rL2norm[k,0] += np.sqrt(DE**2/N)
                             rLinfnorm[k,0] += max(rLinfnorm[k,0],DE)
 
     # ***************************************************************************
@@ -1197,6 +1360,10 @@ write_output(ninit, resinit, rtime)
 # (only interior points; will be zero for standard cavity)
 compute_source_terms()
 
+# Delete later
+debug_mms_residual()
+# Delete later
+
 # ========== Main Loop ==========
 isConverged = 0
 
@@ -1242,7 +1409,7 @@ for n in np.arange(ninit, nmax, 1):
 
     # Pressure Rescaling (based on center point)
     pressure_rescaling()
-
+    
     # Update the time
     rtime = rtime + dtmin
 
@@ -1275,8 +1442,8 @@ Discretization_Error_Norms(rL1norm, rL2norm, rLinfnorm)
 write_output(n, resinit, rtime)
 
 # Close open files
-fp1.close
-fp2.close
+fp1.close()
+fp2.close()
 #   fclose(fp6); % Uncomment for debug output
 
 PrsMatrix = u[:, :, 0]  # output arrays
