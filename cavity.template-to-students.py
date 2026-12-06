@@ -34,8 +34,8 @@ global ummsArray  # Array of umms values (funtion umms evaluated at all nodes)
 
 
 # ************* Following are fixed parameters for array sizes **************
-imax = 33     # * Number of points in the x-direction (use odd numbers only)
-jmax = 33   # * Number of points in the y-direction (use odd numbers only)
+imax = 65     # * Number of points in the x-direction (use odd numbers only)
+jmax = 65   # * Number of points in the y-direction (use odd numbers only)
 neq = 3      # * Number of equation to be solved ( = 3: mass, x-mtm, y-mtm)
 
 # **********************************************
@@ -64,23 +64,21 @@ six = 6.0
 # -------- User sets inputs here  --------
 
 nmax = 500000             # Maximum number of iterations
-iterout = 5000            # Number of time steps between solution output
+iterout = 500            # Number of time steps between solution output
 imms = 1                  # Manufactured solution flag: = 1 for manuf. sol., = 0 otherwise
 isgs = 0                  # Symmetric Gauss-Seidel  flag: = 1 for SGS, = 0 for point Jacobi
-# Restart flag: = 1 for restart (file 'restart.in', = 0 for initial run
-irstr = 0
-# Order of pressure gradient: 0 = 2nd, 1 = 3rd (not needed)
-ipgorder = 0
-# variable to be used as the limiter sensor (= 0 for pressure)
-lim = 0
-residualOut = 100          # Number of timesteps between residual output
+irstr = 1 # Restart flag: = 1 for restart (file 'restart.in', = 0 for initial run
+ipgorder = 0 # Order of pressure gradient: 0 = 2nd, 1 = 3rd (not needed)
 
-cfl = 0.5               # CFL number used to determine time step
-Cx = 1/32               # Parameter for 4th order artificial viscosity in x (0.1, 1/32, 1/64)
-Cy = 1/32               # Parameter for 4th order artificial viscosity in y (0.1, 1/32, 1/64)
+lim = 0 # variable to be used as the limiter sensor (= 0 for pressure)
+residualOut = 10          # Number of timesteps between residual output
+
+cfl = 0.6               # CFL number used to determine time step
+Cx = 0.01               # Parameter for 4th order artificial viscosity in x
+Cy = 0.01               # Parameter for 4th order artificial viscosity in y
 toler = 1.e-10          # Tolerance for iterative residual convergence
-rkappa = 0.1            # Time derivative preconditioning constant (0.1, 0.01, 0.001)
-Re = 10.0              # Reynolds number = rho*Uinf*L/rmu
+rkappa = 0.1            # Time derivative preconditioning constant
+Re = 100.0              # Reynolds number = rho*Uinf*L/rmu
 # Initial pressure (N/m^2) -> from MMS value at cavity center
 pinf = 0.801333844662
 uinf = 1.0              # Lid velocity (m/s)
@@ -165,14 +163,14 @@ def output_file_headers():
     fp2.write("TITLE = 'Cavity Field Data'\n")
     if imms == 1:
 
-        fp2.write("variables='x(m)' 'y(m)' 'p(N/m^2)' 'u(m/s)' 'v(m/s)'")
-        fp2.write("'p-exact' 'u-exact' 'v-exact' 'DE-p' 'DE-u' 'DE-v'\n")
+        fp2.write("variables='x(m)''y(m)''p(N/m^2)''u(m/s)''v(m/s)'")
+        fp2.write("'p-exact''u-exact''v-exact''DE-p''DE-u''DE-v'\n")
 
     else:
 
         if imms == 0:
 
-            fp2.write("variables='x(m)' 'y(m)' 'p(N/m^2)' 'u(m/s)' 'v(m/s)\n")
+            fp2.write("variables='x(m)''y(m)''p(N/m^2)''u(m/s)''v(m/s)\n")
 
         else:
 
@@ -301,7 +299,6 @@ def bndry():
     # !************************************************************** */
     # !************ADD CODING HERE FOR INTRO CFD STUDENTS************ */
     # !************************************************************** */
-
     # Semester Project Overview - Page 10
     # Bottom and side walls: u = v = 0
     # Top wall: u = ulid = uinf, v = 0
@@ -318,7 +315,6 @@ def bndry():
     u[imax-1,1:jmax-1,0] = 2*u[imax-2,1:jmax-1,0]-u[imax-3,1:jmax-1,0] # Right wall
     u[1:imax-1, 0, 0] = 2*u[1:imax-1,1,0]-u[1:imax-1,2,0] # Bottom wall
     u[1:imax-1,jmax-1,0] = 2*u[1:imax-1, jmax-2, 0]-u[1:imax-1,jmax-3,0] # Top wall
-    
 # ************************************************************************
 
 
@@ -416,7 +412,7 @@ def write_output(n, resinit, rtime):
     fp2.write("zone T='n="+str(n)+" ' "+"\n")
     fp2.write("I= "+str(imax)+" J= "+str(jmax)+"\n")
     fp2.write("DATAPACKING=POINT\n")
-    
+
     if imms == 1:
         for i in np.arange(0, imax, 1):
             for j in np.arange(0, jmax, 1):
@@ -638,20 +634,19 @@ def compute_time_step(dtmin):
 
     # dtvisc       # Viscous time step stability criteria (constant over domain)
     # uvel2        # Local velocity squared
-    # beta2        # Beta squared parameter for time derivative preconditioning
+    # beta2        # Beta squared paramete for time derivative preconditioning
     # lambda_x     # Max absolute value eigenvalue in (x,t)
     # lambda_y     # Max absolute value eigenvalue in (y,t)
     # lambda_max   # Max absolute value eigenvalue (used in convective time step computation)
     # dtconv       # Local convective time step restriction
 
-    global four, half, fourth # what are these for?
+    global four, half, fourth
     global vel2ref, rmu, rho, dx, dy, cfl, rkappa, imax, jmax
     global u, dt
 
     # !**************************************************************
     # !************ADD CODING HERE FOR INTRO CFD STUDENTS************
     # !**************************************************************
-    
     # Semester Project Overview - Page 7-8 & 12
     # nu, dtvisc, lambda_x, lambda_y, dtconv, vel2ref (aka Vinf), delta_t[i,j] (use the one with cfl), dtmin (delta_t_max from psuedo code)
     
@@ -701,7 +696,7 @@ def Compute_Artificial_Viscosity():
     # j                        # j index (y direction)
 
     # uvel2        # Local velocity squared
-    # beta2        # Beta squared parameter for time derivative preconditioning
+    # beta2        # Beta squared paramete for time derivative preconditioning
     # lambda_x     # Max absolute value e-value in (x,t)
     # lambda_y     # Max absolute value e-value in (y,t)
     # d4pdx4       # 4th derivative of pressure w.r.t. x
@@ -721,62 +716,6 @@ def Compute_Artificial_Viscosity():
     # !************************************************************** */
     # !************ADD CODING HERE FOR INTRO CFD STUDENTS************ */
     # !************************************************************** */
-
-    # Section 6: Incompressible Flows - Pages 17-19
-    # only second interior points included due to stencil. need modification near boundary
-    # also some global variables are unused, but I think those are for the 2nd order FDE option and not required?
-
-    # x-direction stencil
-    for i in range(3,imax-3):
-            for j in range(1,jmax-1):
-                uvel = u[i,j,1] # u velocity
-                vvel = u[i,j,2] # v velocity
-                uvel2 = uvel**2+vvel**2 # magnitude of local velocity squared
-
-                beta2 = max(uvel2,rkappa*vel2ref) # beta squared parameter for for time derivative preconditioning
-
-                lambda_x = 0.5*(abs(uvel)+math.sqrt(uvel**2+4*beta2)) # Max absolute value eigenvalue in (x,t)
-
-                d4pdx4 = (u[i+2,j,0]-4*u[i+1,j,0]+6*u[i,j,0]-4*u[i-1,j,0]+u[i-2,j,0])/(dx**4) # 4th derivative of pressure w.r.t. x
-                mueffx = -abs(lambda_x)*Cx*dx**3/(beta2)
-                artviscx[i,j] = mueffx*d4pdx4
-
-    # y-direction stencil
-    for i in range(1,imax-1):
-        for j in range(3,jmax-3):
-                uvel = u[i,j,1] # u velocity
-                vvel = u[i,j,2] # v velocity
-                uvel2 = uvel**2+vvel**2 # magnitude of local velocity squared
-
-                beta2 = max(uvel2,rkappa*vel2ref) # beta squared parameter for for time derivative preconditioning
-
-                lambda_y = 0.5*(abs(vvel)+math.sqrt(vvel**2+4*beta2)) # Max absolute value eigenvalue in (x,t)
-
-                d4pdy4 = (u[i,j+2,0]-4*u[i,j+1,0]+6*u[i,j,0]-4*u[i,j-1,0]+u[i,j-2,0])/(dy**4) # 4th derivative of pressure w.r.t. x
-                mueffy = -abs(lambda_y)*Cy*dy**3/(beta2)
-                artviscy[i,j] = mueffy*d4pdy4
-
-    # Near-boundary artificial viscosity (used 2nd order linear extrapolation)
-    
-    # Left and right walls
-    for j in range(1,jmax-1):
-        # Left wall
-        artviscx[2,j] = 2*artviscx[3,j]-artviscx[4,j]
-        artviscx[1,j] = 3*artviscx[2,j]-2*artviscx[3,j]
-
-        # Right wall
-        artviscx[imax-3,j] = 2*artviscx[imax-4,j]-artviscx[imax-5,j]
-        artviscx[imax-2,j] = 3*artviscx[imax-4,j]-2*artviscx[imax-5,j]
-    
-    # Top and bottom walls
-    for i in range(1,imax-1):
-        # Bottom wall
-        artviscy[i,2] = 2*artviscy[i,3]-artviscy[i,4]
-        artviscy[i,1] = 2*artviscy[i,3]-2*artviscy[i,4]
-
-        # Top wall
-        artviscy[i,jmax-3] = 2*artviscy[i,jmax-4]-artviscy[i,jmax-5]
-        artviscy[i,jmax-2] = 3*artviscy[i,jmax-4]-2*artviscy[i,jmax-5]
 
 # ************************************************************************
 
@@ -889,41 +828,6 @@ def point_Jacobi():
     # !************ADD CODING HERE FOR INTRO CFD STUDENTS************ */
     # !************************************************************** */
 
-    # Section 5: Explicit and Implicit Methods - Page 74 (Psuedocode)
-    # Section 6: Incompressible Flows - Page 17 (S=Sx+Sy which is artificial viscosity)
-    # Semester Project Overview - Pages 5-6
-
-    # IMPORTANT!! s variable is source terms which is just the manufactured solution terms I think of fxmtm(x,y) and fmass(x,y) in the notes
-    # s[i, j, 0] = (imms)*srcmms_mass(x, y)
-    # s[i, j, 1] = (imms)*srcmms_xmtm(x, y) 
-    # s[i, j, 2] = (imms)*srcmms_ymtm(x, y)
-    # this took way too long to find
-    for i in range(1,imax-1):
-        for j in range(1,jmax-1):
-            uvel = uold[i,j,1] # u velocity
-            vvel = uold[i,j,2] # v velocity
-            uvel2 = uvel**2+vvel**2 # magnitude of local velocity squared
-
-            beta2 = max(uvel2,rkappa*vel2ref) # beta squared parameter for for time derivative preconditioning
-
-            S = artviscx[i,j]+artviscy[i,j] # artificial viscosity
-
-            dpdx = (uold[i+1,j,0]-uold[i-1,j,0])/(2*dx)         # First derivative of pressure w.r.t. x
-            dudx = (uold[i+1,j,1]-uold[i-1,j,1])/(2*dx)         # First derivative of x velocity w.r.t. x
-            dvdx = (uold[i+1,j,2]-uold[i-1,j,2])/(2*dx)         # First derivative of y velocity w.r.t. x
-            dpdy = (uold[i,j+1,0]-uold[i,j-1,0])/(2*dy)         # First derivative of pressure w.r.t. y
-            dudy = (uold[i,j+1,1]-uold[i,j-1,1])/(2*dy)         # First derivative of x velocity w.r.t. y
-            dvdy = (uold[i,j+1,2]-uold[i,j-1,2])/(2*dy)         # First derivative of y velocity w.r.t. y
-            d2udx2 = (uold[i+1,j,1]-2*uold[i,j,1]+uold[i-1,j,1])/(dx**2)       # Second derivative of x velocity w.r.t. x
-            d2vdx2 = (uold[i+1,j,2]-2*uold[i,j,2]+uold[i-1,j,2])/(dx**2)       # Second derivative of y velocity w.r.t. x
-            d2udy2 = (uold[i,j+1,1]-2*uold[i,j,1]+uold[i,j-1,1])/(dy**2)       # Second derivative of x velocity w.r.t. y
-            d2vdy2 = (uold[i,j+1,2]-2*uold[i,j,2]+uold[i,j-1,2])/(dy**2)       # Second derivative of y velocity w.r.t. y
-
-            u[i,j,0] = uold[i,j,0]-beta2*dt[i,j]*(rho*dudx+rho*dvdy-S-s[i,j,0]) # mass
-            u[i,j,1] = uold[i,j,1]-dt[i,j]/rho*(rho*uold[i,j,1]*dudx+rho*uold[i,j,2]*dudy+dpdx-rmu*d2udx2-rmu*d2udy2-s[i,j,1]) # x-mtm
-            u[i,j,2] = uold[i,j,2]-dt[i,j]/rho*(rho*uold[i,j,1]*dvdx+rho*uold[i,j,2]*dvdy+dpdy-rmu*d2vdx2-rmu*d2vdy2-s[i,j,2]) # y-mtm
-    # check iterative convergence? I think it calls that in the main function
-        
 # ************************************************************************
 
 
@@ -942,22 +846,17 @@ def pressure_rescaling():
     # y        # Temporary variable for y location
     # deltap   # delta_pressure for rescaling all values
 
-    global imax, jmax, imms, xmax, xmin, ymax, ymin, pinf
-    global u
+    #global imax, jmax, imms, xmax, xmin, ymax, ymin, pinf
+    #global u
 
-    iref = int((imax-1)//2)     # Set reference pressure to center of cavity
-    jref = int((jmax-1)//2)
+    iref = int((imax-1)/2+1)     # Set reference pressure to center of cavity
+    jref = int((jmax-1)/2+1)
     if imms == 1:
         x = (xmax - xmin)*(iref-1)/(imax - 1)
         y = (ymax - ymin)*(jref-1)/(jmax - 1)
         deltap = u[iref, jref, 0] - umms(x, y, 0)  # Constant in MMS
     else:
         deltap = u[iref, jref, 0] - pinf  # Reference pressure
-
-    # Delete later
-    if n % 1000 == 0:
-        print(f"Iteration {n}: deltap = {deltap:.12e}")
-    # Delete later
 
     # j=np.arange(1,jmax,1)
     # i=np.arange(1,imax,1)
@@ -988,132 +887,8 @@ def check_iterative_convergence(n, res, resinit, ninit, rtime, dtmin):
     # !************ADD CODING HERE FOR INTRO CFD STUDENTS************ */
     # !************************************************************** */
 
-    # Section 5: Explicit and Implicit Methods - Pages 27-29
-    # Seems like we literally do the same thing as in point jacobi but use just current iteration to get current residual?
-
-    global rho, rmu, dx, dy, s, artviscx, artviscy
-    R0 = 0
-    R1 = 0
-    R2 = 0
-
-    # Delete later
-    Rmass = np.zeros((imax,jmax))
-    # Delete later
-
-    for i in range(1,imax-1):
-            for j in range(1,jmax-1):
-                uvel = u[i,j,1] # u velocity
-                vvel = u[i,j,2] # v velocity
-                uvel2 = uvel**2+vvel**2 # magnitude of local velocity squared
-    
-                beta2 = max(uvel2,rkappa*vel2ref) # beta squared parameter for for time derivative preconditioning
-    
-                S = artviscx[i,j]+artviscy[i,j] # artificial viscosity (wait for this its not a global variable inputted into this func so maybe this is wrong?)
-    
-                dpdx = (u[i+1,j,0]-u[i-1,j,0])/(2*dx)         # First derivative of pressure w.r.t. x
-                dudx = (u[i+1,j,1]-u[i-1,j,1])/(2*dx)         # First derivative of x velocity w.r.t. x
-                dvdx = (u[i+1,j,2]-u[i-1,j,2])/(2*dx)         # First derivative of y velocity w.r.t. x
-                dpdy = (u[i,j+1,0]-u[i,j-1,0])/(2*dy)         # First derivative of pressure w.r.t. y
-                dudy = (u[i,j+1,1]-u[i,j-1,1])/(2*dy)         # First derivative of x velocity w.r.t. y
-                dvdy = (u[i,j+1,2]-u[i,j-1,2])/(2*dy)         # First derivative of y velocity w.r.t. y
-                d2udx2 = (u[i+1,j,1]-2*u[i,j,1]+u[i-1,j,1])/(dx**2)       # Second derivative of x velocity w.r.t. x
-                d2vdx2 = (u[i+1,j,2]-2*u[i,j,2]+u[i-1,j,2])/(dx**2)       # Second derivative of y velocity w.r.t. x
-                d2udy2 = (u[i,j+1,1]-2*u[i,j,1]+u[i,j-1,1])/(dy**2)       # Second derivative of x velocity w.r.t. y
-                d2vdy2 = (u[i,j+1,2]-2*u[i,j,2]+u[i,j-1,2])/(dy**2)       # Second derivative of y velocity w.r.t. y
-                
-                # Delete later
-                Rmass[i,j] = rho*dudx+rho*dvdy-S-s[i,j,0]
-                if n % 1000 == 0:
-                    if (i,j) in [(imax-2,1), (imax-3,2)]:
-                        print(f"\nIteration {n}, Node ({i},{j})")
-                        print("rho*dudx:", rho*dudx)
-                        print("rho*dvdy:", rho*dvdy)
-                        print("Sx:", artviscx[i,j])
-                        print("Sy:", artviscy[i,j])
-                        print("S:", S)
-                        print("MMS source:", s[i,j,0])
-                        print("Mass residual:", Rmass[i,j])
-                # Delete later
-
-                R0 += (rho*dudx+rho*dvdy-S-s[i,j,0])**2 # mass residual squared
-                R1 += (rho*u[i,j,1]*dudx+rho*u[i,j,2]*dudy+dpdx-rmu*d2udx2-rmu*d2udy2-s[i,j,1])**2 # x-mtm residual squared
-                R2 += (rho*u[i,j,1]*dvdx+rho*u[i,j,2]*dvdy+dpdy-rmu*d2vdx2-rmu*d2vdy2-s[i,j,2])**2 # y-mtm residual squared
-
-    # Delete later
-    if n % 1000 == 0:
-        idx = np.unravel_index(np.argmax(np.abs(Rmass)), Rmass.shape)
-
-        print("Iteration:", n)
-        print("Maximum residual index:", idx)
-        print("Maximum residual:", Rmass[idx])
-        print("Mean residual:", np.mean(Rmass[1:-1,1:-1]))
-        print("Residual standard deviation:", np.std(Rmass[1:-1,1:-1]))
-    if n % 1000 == 0:
-        change_p = np.max(np.abs(u[:,:,0]-uold[:,:,0]))
-        change_u = np.max(np.abs(u[:,:,1]-uold[:,:,1]))
-        change_v = np.max(np.abs(u[:,:,2]-uold[:,:,2]))
-
-        print("Maximum pressure change:", change_p)
-        print("Maximum u velocity change:", change_u)
-        print("Maximum v velocity change:", change_v)
-
-    if n % 1000 == 0:
-        Rinterior = Rmass[1:-1,1:-1]
-
-        Rmean = np.mean(Rinterior)
-
-        Rrms = np.sqrt(np.mean(Rinterior**2))
-
-        Rremoved = np.sqrt(np.mean((Rinterior-Rmean)**2))
-
-        print("Mean mass residual:", Rmean)
-        print("RMS mass residual:", Rrms)
-        print("Mean-removed RMS residual:", Rremoved)
-        print("Mean contribution (%):", 100*Rmean**2/max(Rrms**2,fsmall))
-
-    # After the spatial loops
-    if n % 1000 == 0:
-
-        divfield = rho*(
-            (u[2:,1:-1,1]-u[:-2,1:-1,1])/(2*dx)
-            +
-            (u[1:-1,2:,2]-u[1:-1,:-2,2])/(2*dy)
-        )
-
-        Sfield = (
-            artviscx[1:-1,1:-1]
-            + artviscy[1:-1,1:-1]
-        )
-
-        print("Mean divergence:", np.mean(divfield))
-        print("Mean source:", np.mean(s[1:-1,1:-1,0]))
-        print("Mean AV:", np.mean(Sfield))
-
-        print("Mean divergence-source:",
-            np.mean(divfield-s[1:-1,1:-1,0]))
-    # Delete later
-
-    N = (imax-2)*(jmax-2) # num of nodes excluding boundaries
-    res0 = np.sqrt(R0/N)
-    res1 = np.sqrt(R1/N)
-    res2 = np.sqrt(R2/N)
-  
-    if n == ninit and irstr == 0:
-        resinit[0] = res0
-        resinit[1] = res1
-        resinit[2] = res2
-
-    # relative residuals
-    res[0] = res0/max(resinit[0],fsmall) 
-    res[1] = res1/max(resinit[1],fsmall)
-    res[2] = res2/max(resinit[2],fsmall)
-    conv = np.max(res)
-        
-
-
-
     # Write iterative residuals every 10 iterations
-    if n % residualOut == 0 or n == ninit:
+    if n % 10 == 0 or n == ninit:
         fp1.write(str(n)+" "+str(rtime)+" " +
                   str(res[0])+" "+str(res[1])+" "+str(res[2]) + "\n")
         print(str(n)+" "+str(rtime)+" "+str(dtmin)+" " +
@@ -1121,85 +896,12 @@ def check_iterative_convergence(n, res, resinit, ninit, rtime, dtmin):
         # Maybe a need to format this better
 
     # Write header for iterative residuals every 200 iterations
-    if n % (residualOut*20) == 0 or n == ninit:
+    if n % 200 == 0 or n == ninit:
         print("Iter."+" "+"Time (s)"+" "+"dt (s)"+" " +
-              "Continuity"+" "+"x-Momentum"+" "+"y-Momentum\n")   
+              "Continuity"+" "+"x-Momentum"+" "+"y-Momentum\n")
 
     return res, resinit, conv
 
-# Delete later
-def debug_mms_residual():
-
-    global u, ummsArray, artviscx, artviscy
-
-    if imms != 1:
-        return
-
-    # Save original numerical solution and artificial viscosity
-    usave = u.copy()
-    Sxsave = artviscx.copy()
-    Sysave = artviscy.copy()
-
-    try:
-        # Replace numerical solution with exact MMS solution
-        u[:,:,:] = ummsArray[:,:,:]
-
-        for test in range(2):
-
-            if test == 0:
-                print("\n--- Exact MMS with exact boundary values ---")
-            else:
-                set_boundary_conditions()
-                print("\n--- Exact MMS with numerical boundary conditions ---")
-
-            Compute_Artificial_Viscosity()
-
-            Rmass = np.zeros((imax,jmax))
-            RnoAV = np.zeros((imax,jmax))
-
-            for i in range(1,imax-1):
-                for j in range(1,jmax-1):
-
-                    dudx = (u[i+1,j,1]-u[i-1,j,1])/(2*dx)
-                    dvdy = (u[i,j+1,2]-u[i,j-1,2])/(2*dy)
-
-                    S = artviscx[i,j]+artviscy[i,j]
-
-                    RnoAV[i,j] = rho*dudx+rho*dvdy-s[i,j,0]
-
-                    Rmass[i,j] = RnoAV[i,j]-S
-
-            Rinterior = Rmass[1:-1,1:-1]
-            RnoAVinterior = RnoAV[1:-1,1:-1]
-
-            idx = np.unravel_index(
-                np.argmax(np.abs(Rmass)), Rmass.shape
-            )
-
-            print("Mean residual without AV:",
-                  np.mean(RnoAVinterior))
-
-            print("RMS residual without AV:",
-                  np.sqrt(np.mean(RnoAVinterior**2)))
-
-            print("Mean residual with AV:",
-                  np.mean(Rinterior))
-
-            print("RMS residual with AV:",
-                  np.sqrt(np.mean(Rinterior**2)))
-
-            print("Standard deviation:",
-                  np.std(Rinterior))
-
-            print("Maximum residual index:", idx)
-            print("Maximum residual:", Rmass[idx])
-
-    finally:
-        # Restore original numerical solution
-        u[:,:,:] = usave[:,:,:]
-        artviscx[:,:] = Sxsave[:,:]
-        artviscy[:,:] = Sysave[:,:]
-# Delete later
 
 # ************************************************************************
 def Discretization_Error_Norms(rL1norm, rL2norm, rLinfnorm):
@@ -1217,7 +919,7 @@ def Discretization_Error_Norms(rL1norm, rL2norm, rLinfnorm):
     # y        # Temporary variable for y location
     # DE   	# Discretization error (absolute value)
 
-    global zero, imax, jmax, neq, imms, xmax, xmin, ymax, ymin, u
+    #global zero, imax, jmax, neq, imms, xmax, xmin, ymax, ymin, u
 
     if imms == 1:
 
@@ -1225,24 +927,7 @@ def Discretization_Error_Norms(rL1norm, rL2norm, rLinfnorm):
         # !************ADD CODING HERE FOR INTRO CFD STUDENTS************
         #!***************************************************************
 
-        N = imax*jmax
-
-        for k in range(neq):
-            for i in range(1,imax-1):
-                for j in range(1,jmax-1):
-                    rL1norm[k,0] = 0.0
-                    rL2norm[k,0] = 0.0
-                    rLinfnorm[k,0] = 0.0
-
-                    for i in range(imax):
-                        for j in range(jmax):
-                            x = xmin+i*dx
-                            y = ymin+j*dy
-                            DE = abs(u[i,j,k]-umms(x,y,k))
-
-                            rL1norm[k,0] += DE/N
-                            rL2norm[k,0] += np.sqrt(DE**2/N)
-                            rLinfnorm[k,0] += max(rLinfnorm[k,0],DE)
+        return  # remove this once you add code
 
     # ***************************************************************************
 
@@ -1360,10 +1045,6 @@ write_output(ninit, resinit, rtime)
 # (only interior points; will be zero for standard cavity)
 compute_source_terms()
 
-# Delete later
-debug_mms_residual()
-# Delete later
-
 # ========== Main Loop ==========
 isConverged = 0
 
@@ -1403,13 +1084,12 @@ for n in np.arange(ninit, nmax, 1):
 
         # Set Boundary Conditions for u
         set_boundary_conditions()
-
     else:
         print("ERROR: isgs must equal 0 or 1!\n")
 
     # Pressure Rescaling (based on center point)
     pressure_rescaling()
-    
+
     # Update the time
     rtime = rtime + dtmin
 
@@ -1442,8 +1122,8 @@ Discretization_Error_Norms(rL1norm, rL2norm, rLinfnorm)
 write_output(n, resinit, rtime)
 
 # Close open files
-fp1.close()
-fp2.close()
+fp1.close
+fp2.close
 #   fclose(fp6); % Uncomment for debug output
 
 PrsMatrix = u[:, :, 0]  # output arrays

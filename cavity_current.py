@@ -38,8 +38,8 @@ global ummsArray  # Array of umms values (funtion umms evaluated at all nodes)
 
 
 # ************* Following are fixed parameters for array sizes **************
-imax = 33     # * Number of points in the x-direction (use odd numbers only)
-jmax = 33   # * Number of points in the y-direction (use odd numbers only)
+imax = 129     # * Number of points in the x-direction (use odd numbers only)
+jmax = 129   # * Number of points in the y-direction (use odd numbers only)
 neq = 3      # * Number of equation to be solved ( = 3: mass, x-mtm, y-mtm)
 
 # **********************************************
@@ -70,7 +70,7 @@ six = 6.0
 nmax = 200000             # Maximum number of iterations
 iterout = 10000            # Number of time steps between solution output
 imms = 1                  # Manufactured solution flag: = 1 for manuf. sol., = 0 otherwise
-isgs = 0                  # Symmetric Gauss-Seidel  flag: = 1 for SGS, = 0 for point Jacobi
+isgs = 1                  # Symmetric Gauss-Seidel  flag: = 1 for SGS, = 0 for point Jacobi
 # Restart flag: = 1 for restart (file 'restart.in', = 0 for initial run
 irstr = 0
 # Order of pressure gradient: 0 = 2nd, 1 = 3rd (not needed)
@@ -636,8 +636,8 @@ def srcmms_ymtm(x, y):
     return srcymtmtmp
 # ************************************************************************
 
-
-def compute_time_step(dtmin):
+@njit(cache=True)
+def compute_time_step(dtmin, vel2ref, rmu, rho, dx, dy, cfl, rkappa, imax, jmax, u, dt):
 
     # Uses global variable(s): one, two, four, half, fourth
     # Uses global variable(s): vel2ref, rmu, rho, dx, dy, cfl, rkappa, imax, jmax
@@ -655,9 +655,9 @@ def compute_time_step(dtmin):
     # lambda_max   # Max absolute value eigenvalue (used in convective time step computation)
     # dtconv       # Local convective time step restriction
 
-    global four, half, fourth # what are these for?
-    global vel2ref, rmu, rho, dx, dy, cfl, rkappa, imax, jmax
-    global u, dt
+    # global four, half, fourth # what are these for?
+    # global vel2ref, rmu, rho, dx, dy, cfl, rkappa, imax, jmax
+    # global u, dt
 
     # !**************************************************************
     # !************ADD CODING HERE FOR INTRO CFD STUDENTS************
@@ -695,6 +695,7 @@ def compute_time_step(dtmin):
 
 # ************************************************************************
 
+@njit(cache=True)
 def Compute_Artificial_Viscosity(imax, jmax, lim, rho, dx, dy, Cx, Cy, Cx2, Cy2, fsmall, vel2ref, rkappa, u, artviscx, artviscy):
 
     # Uses global variable(s): zero, one, two, four, six, half, fourth
@@ -771,8 +772,8 @@ def Compute_Artificial_Viscosity(imax, jmax, lim, rho, dx, dy, Cx, Cy, Cx2, Cy2,
 
 # ************************************************************************
 
-
-def SGS_forward_sweep():
+@njit(cache=True)
+def SGS_forward_sweep(imax, jmax, rho, rhoinv, dx, dy, rkappa, rmu, vel2ref, artviscx, artviscy, dt, s, u):
 
     # Uses global variable(s): two, three, six, half
     # Uses global variable(s): imax, imax, jmax, ipgorder, rho, rhoinv, dx, dy, rkappa, ...
@@ -796,21 +797,51 @@ def SGS_forward_sweep():
     # beta2        # Beta squared parameter for time derivative preconditioning
     # uvel2        # Velocity squared
 
-    global two, half
-    global imax, jmax, rho, rhoinv, dx, dy, rkappa, rmu, vel2ref
-    global artviscx, artviscy, dt, s, u
+    # global two, half
+    # global imax, jmax, rho, rhoinv, dx, dy, rkappa, rmu, vel2ref
+    # global artviscx, artviscy, dt, s, u
 
     # Symmetric Gauss-Siedel: Forward Sweep
 
     # !************************************************************** */
     # !************ADD CODING HERE FOR INTRO CFD STUDENTS************ */
     # !************************************************************** */
+  
+    # Section 5 - Page 76
+    # SGS template
+
+    for j in range(1,jmax-1):
+        for i in range(1,imax-1):
+            uvel = u[i,j,1] # u velocity
+            vvel = u[i,j,2] # v velocity
+            uvel2 = uvel**2+vvel**2 # magnitude of local velocity squared
+            beta2 = max(uvel2,rkappa*vel2ref) # beta squared parameter for for time derivative preconditioning
+
+            S = artviscx[i,j]+artviscy[i,j] # artificial viscosity source term
+
+            dpdx = (u[i+1,j,0]-u[i-1,j,0])/(2*dx) # First derivative of pressure w.r.t. x
+            dudx = (u[i+1,j,1]-u[i-1,j,1])/(2*dx) # First derivative of x velocity w.r.t. x
+            dvdx = (u[i+1,j,2]-u[i-1,j,2])/(2*dx) # First derivative of y velocity w.r.t. x
+
+            dpdy = (u[i,j+1,0]-u[i,j-1,0])/(2*dy) # First derivative of pressure w.r.t. y
+            dudy = (u[i,j+1,1]-u[i,j-1,1])/(2*dy) # First derivative of x velocity w.r.t. y
+            dvdy = (u[i,j+1,2]-u[i,j-1,2])/(2*dy) # First derivative of y velocity w.r.t. y
+
+            d2udx2 = (u[i+1,j,1]-2*u[i,j,1]+u[i-1,j,1])/(dx**2) # Second derivative of x velocity w.r.t. x
+            d2vdx2 = (u[i+1,j,2]-2*u[i,j,2]+u[i-1,j,2])/(dx**2) # Second derivative of y velocity w.r.t. x
+            d2udy2 = (u[i,j+1,1]-2*u[i,j,1]+u[i,j-1,1])/(dy**2) # Second derivative of x velocity w.r.t. y
+            d2vdy2 = (u[i,j+1,2]-2*u[i,j,2]+u[i,j-1,2])/(dy**2) # Second derivative of y velocity w.r.t. y
+
+            u[i,j,0] = u[i,j,0]-beta2*dt[i,j]*(rho*dudx+rho*dvdy-S-s[i,j,0]) # mass
+            u[i,j,1] = u[i,j,1]-dt[i,j]*rhoinv*(rho*uvel*dudx+rho*vvel*dudy+dpdx-rmu*(d2udx2+d2udy2)-s[i,j,1]) # x-momentum
+            u[i,j,2] = u[i,j,2]-dt[i,j]*rhoinv*(rho*uvel*dvdx+rho*vvel*dvdy+dpdy-rmu*(d2vdx2+d2vdy2)-s[i,j,2]) # y-momentum
+
 
 
 # ************************************************************************
 
-
-def SGS_backward_sweep():
+@njit(cache=True)
+def SGS_backward_sweep(imax, jmax, rho, rhoinv, dx, dy, rkappa, rmu, vel2ref, artviscx, artviscy, dt, s, u):
 
     # Uses global variable(s): two, three, six, half
     # Uses global variable(s): imax, imax, jmax, ipgorder, rho, rhoinv, dx, dy, rkappa, ...
@@ -834,9 +865,9 @@ def SGS_backward_sweep():
     # beta2        # Beta squared parameter for time derivative preconditioning
     # uvel2        # Velocity squared
 
-    global two, half
-    global imax, jmax, rho, rhoinv, dx, dy, rkappa, rmu, vel2ref
-    global artviscx, artviscy, dt, s, u
+    # global two, half
+    # global imax, jmax, rho, rhoinv, dx, dy, rkappa, rmu, vel2ref
+    # global artviscx, artviscy, dt, s, u
 
     # Symmetric Gauss-Siedel: Backward Sweep
 
@@ -844,6 +875,34 @@ def SGS_backward_sweep():
     # !************ADD CODING HERE FOR INTRO CFD STUDENTS************ */
     # !************************************************************** */
 
+    # Section 5 - Page 77
+    # SGS backward sweep template
+
+    for i in range(imax-2,0,-1):
+        for j in range(jmax-2,0,-1):
+            uvel = u[i,j,1] # u velocity
+            vvel = u[i,j,2] # v velocity
+            uvel2 = uvel**2+vvel**2 # magnitude of local velocity squared
+            beta2 = max(uvel2,rkappa*vel2ref) # beta squared parameter for for time derivative preconditioning
+
+            S = artviscx[i,j]+artviscy[i,j] # artificial viscosity source term
+
+            dpdx = (u[i+1,j,0]-u[i-1,j,0])/(2*dx) # First derivative of pressure w.r.t. x
+            dudx = (u[i+1,j,1]-u[i-1,j,1])/(2*dx) # First derivative of x velocity w.r.t. x
+            dvdx = (u[i+1,j,2]-u[i-1,j,2])/(2*dx) # First derivative of y velocity w.r.t. x
+
+            dpdy = (u[i,j+1,0]-u[i,j-1,0])/(2*dy) # First derivative of pressure w.r.t. y
+            dudy = (u[i,j+1,1]-u[i,j-1,1])/(2*dy) # First derivative of x velocity w.r.t. y
+            dvdy = (u[i,j+1,2]-u[i,j-1,2])/(2*dy) # First derivative of y velocity w.r.t. y
+
+            d2udx2 = (u[i+1,j,1]-2*u[i,j,1]+u[i-1,j,1])/(dx**2) # Second derivative of x velocity w.r.t. x
+            d2vdx2 = (u[i+1,j,2]-2*u[i,j,2]+u[i-1,j,2])/(dx**2) # Second derivative of y velocity w.r.t. x
+            d2udy2 = (u[i,j+1,1]-2*u[i,j,1]+u[i,j-1,1])/(dy**2) # Second derivative of x velocity w.r.t. y
+            d2vdy2 = (u[i,j+1,2]-2*u[i,j,2]+u[i,j-1,2])/(dy**2) # Second derivative of y velocity w.r.t. y
+
+            u[i,j,0] = u[i,j,0]-beta2*dt[i,j]*(rho*dudx+rho*dvdy-S-s[i,j,0]) # mass
+            u[i,j,1] = u[i,j,1]-dt[i,j]*rhoinv*(rho*uvel*dudx+rho*vvel*dudy+dpdx-rmu*(d2udx2+d2udy2)-s[i,j,1]) # x-momentum
+            u[i,j,2] = u[i,j,2]-dt[i,j]*rhoinv*(rho*uvel*dvdx+rho*vvel*dvdy+dpdy-rmu*(d2vdx2+d2vdy2)-s[i,j,2]) # y-momentum
 # ************************************************************************
 
 @njit(cache=True)
@@ -1180,13 +1239,12 @@ write_output(ninit-1, resinit, rtime)
 compute_source_terms()
 
 
-
 # ========== Main Loop ==========
 isConverged = 0
 
 for n in range(ninit, nmax+1):
     # Calculate time step
-    dtmin = compute_time_step(dtmin)
+    dtmin = compute_time_step(dtmin, vel2ref, rmu, rho, dx, dy, cfl, rkappa, imax, jmax, u, dt)
 
     # Save u values at time level n (u and uold are 2D arrays)
     uold = copy.deepcopy(u)
@@ -1197,7 +1255,7 @@ for n in range(ninit, nmax+1):
         Compute_Artificial_Viscosity(imax, jmax, lim, rho, dx, dy, Cx, Cy, Cx2, Cy2, fsmall, vel2ref, rkappa, u, artviscx, artviscy)
 
         # Symmetric Gauss-Siedel: Forward Sweep
-        SGS_forward_sweep()
+        SGS_forward_sweep(imax, jmax, rho, rhoinv, dx, dy, rkappa, rmu, vel2ref, artviscx, artviscy, dt, s, u)
 
         # Set Boundary Conditions for u
         set_boundary_conditions()
@@ -1206,7 +1264,7 @@ for n in range(ninit, nmax+1):
         Compute_Artificial_Viscosity(imax, jmax, lim, rho, dx, dy, Cx, Cy, Cx2, Cy2, fsmall, vel2ref, rkappa, u, artviscx, artviscy)
 
         # Symmetric Gauss-Siedel: Backward Sweep
-        SGS_backward_sweep()
+        SGS_backward_sweep(imax, jmax, rho, rhoinv, dx, dy, rkappa, rmu, vel2ref, artviscx, artviscy, dt, s, u)
 
         # Set Boundary Conditions for u
         set_boundary_conditions()
