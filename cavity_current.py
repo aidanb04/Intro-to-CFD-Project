@@ -7,6 +7,10 @@ import copy
 import os.path
 from os import path
 import re
+from numba import njit, prange
+import time
+
+start = time.perf_counter()
 # --- Variables for file handling ---
 # --- All files are globally accessible ---
 
@@ -75,7 +79,7 @@ ipgorder = 0
 lim = 0
 residualOut = 1000          # Number of timesteps between residual output
 
-cfl = 0.1               # CFL number used to determine time step
+cfl = 0.3               # CFL number used to determine time step
 Cx = 0.01               # Parameter for 4th order artificial viscosity in x (0.1, 1/32, 1/64)
 Cy = 0.01               # Parameter for 4th order artificial viscosity in y (0.1, 1/32, 1/64)
 toler = 1.e-10          # Tolerance for iterative residual convergence
@@ -691,8 +695,7 @@ def compute_time_step(dtmin):
 
 # ************************************************************************
 
-
-def Compute_Artificial_Viscosity():
+def Compute_Artificial_Viscosity(imax, jmax, lim, rho, dx, dy, Cx, Cy, Cx2, Cy2, fsmall, vel2ref, rkappa, u, artviscx, artviscy):
 
     # Uses global variable(s): zero, one, two, four, six, half, fourth
     # Uses global variable(s): imax, jmax, lim, rho, dx, dy, Cx, Cy, Cx2, Cy2, fsmall, vel2ref, rkappa
@@ -715,10 +718,10 @@ def Compute_Artificial_Viscosity():
     # # pfunct2      # Temporary variable for 2nd derivative damping [these are
     # not used]
 
-    global two, four, six, half
-    global imax, jmax, lim, rho, dx, dy, Cx, Cy, Cx2, Cy2, fsmall, vel2ref, rkappa
-    global u
-    global artviscx, artviscy
+    # global two, four, six, half
+    # global imax, jmax, lim, rho, dx, dy, Cx, Cy, Cx2, Cy2, fsmall, vel2ref, rkappa
+    # global u
+    # global artviscx, artviscy
 
     # !************************************************************** */
     # !************ADD CODING HERE FOR INTRO CFD STUDENTS************ */
@@ -843,8 +846,8 @@ def SGS_backward_sweep():
 
 # ************************************************************************
 
-
-def point_Jacobi():
+@njit(cache=True)
+def point_Jacobi(u, uold, artviscx, artviscy, dt, s, dx, dy, rho, rmu, rkappa, vel2ref):
 
     # Uses global variable(s): two, three, six, half
     # Uses global variable(s): imax, imax, jmax, ipgorder, rho, rhoinv, dx, dy, rkappa, ...
@@ -867,9 +870,9 @@ def point_Jacobi():
     # d2vdy2       # Second derivative of y velocity w.r.t. y
     # beta2        # Beta squared parameter for time derivative preconditioning
     # uvel2        # Velocity squared
-    global two, half
-    global imax, jmax, rho, rhoinv, dx, dy, rkappa, rmu, vel2ref
-    global u, uold, artviscx, artviscy, dt, s
+    # global two, half
+    # global imax, jmax, rho, rhoinv, dx, dy, rkappa, rmu, vel2ref
+    # global u, uold, artviscx, artviscy, dt, s
 
     # Point Jacobi method
 
@@ -1191,7 +1194,7 @@ for n in range(ninit, nmax+1):
     if isgs == 1:  # Symmetric Gauss Seidel
 
         # Artificial Viscosity
-        Compute_Artificial_Viscosity()
+        Compute_Artificial_Viscosity(imax, jmax, lim, rho, dx, dy, Cx, Cy, Cx2, Cy2, fsmall, vel2ref, rkappa, u, artviscx, artviscy)
 
         # Symmetric Gauss-Siedel: Forward Sweep
         SGS_forward_sweep()
@@ -1200,7 +1203,7 @@ for n in range(ninit, nmax+1):
         set_boundary_conditions()
 
         # Artificial Viscosity
-        Compute_Artificial_Viscosity()
+        Compute_Artificial_Viscosity(imax, jmax, lim, rho, dx, dy, Cx, Cy, Cx2, Cy2, fsmall, vel2ref, rkappa, u, artviscx, artviscy)
 
         # Symmetric Gauss-Siedel: Backward Sweep
         SGS_backward_sweep()
@@ -1210,10 +1213,10 @@ for n in range(ninit, nmax+1):
     elif isgs == 0:  # Point Jacobi
 
         # Artificial Viscosity
-        Compute_Artificial_Viscosity()
+        Compute_Artificial_Viscosity(imax, jmax, lim, rho, dx, dy, Cx, Cy, Cx2, Cy2, fsmall, vel2ref, rkappa, u, artviscx, artviscy)
 
         # Point Jacobi: Forward Sweep
-        point_Jacobi()
+        point_Jacobi(u, uold, artviscx, artviscy, dt, s, dx, dy, rho, rmu, rkappa, vel2ref)
 
         # Set Boundary Conditions for u
         set_boundary_conditions()
@@ -1269,3 +1272,9 @@ fp2.close()
 PrsMatrix = u[:, :, 0]  # output arrays
 uvelMatrix = u[:, :, 1]
 vvelMatrix = u[:, :, 2]
+
+# Time keeping
+elapsed = time.perf_counter() - start
+
+print(f"Total runtime: {elapsed:.3f} seconds")
+print(f"Iterations per second: {n/elapsed:.2f}")
