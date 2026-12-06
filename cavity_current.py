@@ -64,7 +64,7 @@ six = 6.0
 # -------- User sets inputs here  --------
 
 nmax = 200000             # Maximum number of iterations
-iterout = 100            # Number of time steps between solution output
+iterout = 10000            # Number of time steps between solution output
 imms = 1                  # Manufactured solution flag: = 1 for manuf. sol., = 0 otherwise
 isgs = 0                  # Symmetric Gauss-Seidel  flag: = 1 for SGS, = 0 for point Jacobi
 # Restart flag: = 1 for restart (file 'restart.in', = 0 for initial run
@@ -73,14 +73,14 @@ irstr = 0
 ipgorder = 0
 # variable to be used as the limiter sensor (= 0 for pressure)
 lim = 0
-residualOut = 100          # Number of timesteps between residual output
+residualOut = 1000          # Number of timesteps between residual output
 
 cfl = 0.1               # CFL number used to determine time step
-Cx = 0.1               # Parameter for 4th order artificial viscosity in x (0.1, 1/32, 1/64)
-Cy = 0.1               # Parameter for 4th order artificial viscosity in y (0.1, 1/32, 1/64)
+Cx = 0.01               # Parameter for 4th order artificial viscosity in x (0.1, 1/32, 1/64)
+Cy = 0.01               # Parameter for 4th order artificial viscosity in y (0.1, 1/32, 1/64)
 toler = 1.e-10          # Tolerance for iterative residual convergence
 rkappa = 0.1            # Time derivative preconditioning constant (0.1, 0.01, 0.001)
-Re = 10.0              # Reynolds number = rho*Uinf*L/rmu
+Re = 100.0              # Reynolds number = rho*Uinf*L/rmu
 # Initial pressure (N/m^2) -> from MMS value at cavity center
 pinf = 0.801333844662
 uinf = 1.0              # Lid velocity (m/s)
@@ -449,8 +449,8 @@ def write_output(n, resinit, rtime):
     fp3.write(str(resinit[0])+" "+str(resinit[1])+" "+str(resinit[2])+"\n")
     for j in np.arange(0, jmax, 1):
         for i in np.arange(0, imax, 1):
-            x = (xmax - xmin)*(i)/(imax-1 - 1)
-            y = (ymax - ymin)*(j)/(jmax-1 - 1)
+            x = xmin+i*dx
+            y = ymin+j*dy
             fp3.write(str(x)+" "+str(y)+" " +
                       str(u[i, j, 0])+" "+str(u[i, j, 1])+" "+str(u[i, j, 2])+"\n")
     fp3.close()
@@ -973,12 +973,6 @@ def check_iterative_convergence(n, res, resinit, ninit, rtime, dtmin):
     # Seems like we literally do the same thing as in point jacobi but use just current iteration to get current residual?
 
     global rho, rmu, dx, dy, s, artviscx, artviscy
-    R0 = 0
-    R1 = 0
-    R2 = 0
-
-    # Need to recompute artificial viscosity because it was using the old one but we need the current one
-    Compute_Artificial_Viscosity()
 
     uvel = uold[1:-1,1:-1,1] # u velocity
     vvel = uold[1:-1,1:-1,2] # v velocity
@@ -1006,7 +1000,7 @@ def check_iterative_convergence(n, res, resinit, ninit, rtime, dtmin):
     conv = np.max(res)
 
     # Write iterative residuals every 10 iterations
-    if n % residualOut == 0 or n == ninit:
+    if n % residualOut == 0 or n == ninit or conv < toler:
         fp1.write(str(n)+" "+str(rtime)+" " +
                   str(res[0,0])+" "+str(res[1,0])+" "+str(res[2,0]) + "\n")
         print(str(n)+" "+str(rtime)+" "+str(dtmin)+" " +
@@ -1014,7 +1008,7 @@ def check_iterative_convergence(n, res, resinit, ninit, rtime, dtmin):
         # Maybe a need to format this better
 
     # Write header for iterative residuals every 200 iterations
-    if n % (residualOut*20) == 0 or n == ninit:
+    if n % (residualOut*20) == 0 or n == ninit or conv < toler:
         print("Iter."+" "+"Time (s)"+" "+"dt (s)"+" " +
               "Continuity"+" "+"x-Momentum"+" "+"y-Momentum\n")   
 
@@ -1257,6 +1251,12 @@ if isConverged == 1:
 
 # Calculate and Write Out Discretization Error Norms (will do this for MMS only)
 Discretization_Error_Norms(rL1norm, rL2norm, rLinfnorm)
+
+# Print the error norms for checking order of accuracy (only for the MMS)
+if imms == 1:
+    print("L1:  ",rL1norm[:,0])
+    print("L2:  ",rL2norm[:,0])
+    print("Linf:",rLinfnorm[:,0])
 
 # Output solution and restart file
 write_output(n, resinit, rtime)
